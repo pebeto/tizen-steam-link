@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 
 #include "core/client.h"
 #include "core/counter.h"
@@ -95,6 +96,12 @@ public:
         // The player could not start the video (a format the TV refuses). Runs on an ihslib
         // thread: disconnect from elsewhere.
         virtual void OnVideoFailed() {}
+        // The host's mouse cursor isn't in the video: the client draws it. A listener that does
+        // gets each image once, before or after OnCursorChanged names it as the current one.
+        virtual bool DrawsCursor() const { return false; }
+        virtual void OnCursorChanged(uint64_t cursorId) { (void) cursorId; }
+        virtual void OnCursorImage(const IHS_StreamInputCursorImage &image) { (void) image; }
+        // Position in the picture, 0 to 1.
         virtual void OnCursorShown(float x, float y) { (void) x, (void) y; }
         virtual void OnCursorHidden() {}
     };
@@ -143,6 +150,8 @@ private:
     static void CbAudioLost(IHS_Session *session, uint32_t frames, void *context);
     static void CbAudioStop(IHS_Session *session, void *context);
     static bool CbSetCursor(IHS_Session *session, uint64_t cursorId, void *context);
+    static bool CbDeleteCursor(IHS_Session *session, uint64_t cursorId, void *context);
+    static void CbCursorImage(IHS_Session *session, const IHS_StreamInputCursorImage *image, void *context);
     static void CbShowCursor(IHS_Session *session, float x, float y, void *context);
     static void CbHideCursor(IHS_Session *session, void *context);
 
@@ -156,6 +165,7 @@ private:
     bool started_ = false;
     bool joined_ = false;
     std::atomic<bool> connected_{false};
+    std::set<uint64_t> cursors_;  // images the listener has; control channel's thread only
 
     Counter64 videoFrames_{0}, keyFrames_{0}, videoBytes_{0}, audioPackets_{0}, audioBytes_{0};
     std::atomic<uint32_t> width_{0}, height_{0};

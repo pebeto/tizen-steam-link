@@ -667,6 +667,20 @@ body.streaming .topbar, body.streaming .footer {
     background: #000000;
 }
 
+/* The computer's cursor: moving it only moves its layer. */
+#stream-cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    pointer-events: none;
+    will-change: transform;
+}
+
+.stream.has-cursor {
+    cursor: none;
+}
+
 .overlay {
     position: absolute;
     z-index: 2;

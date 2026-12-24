@@ -251,6 +251,10 @@ public:
         if (auto session = CurrentSession()) session->SendMouseMove(dx, dy);
     }
 
+    void MousePosition(float x, float y) {
+        if (auto session = CurrentSession()) session->SendMousePosition(x, y);
+    }
+
     void SendText(const std::string &text) {
         if (auto session = CurrentSession()) session->SendText(text.c_str());
     }
@@ -449,6 +453,28 @@ public:
             if (auto session = CurrentSession()) session->Disconnect();
         });
     }
+
+    // app.js draws the computer's cursor. Ids go as strings: they can pass 2^53.
+    bool DrawsCursor() const override { return true; }
+
+    void OnCursorChanged(uint64_t cursorId) override {
+        PostEvent("cursorChanged", "{\"id\":\"" + std::to_string(cursorId) + "\"}");
+    }
+
+    void OnCursorImage(const IHS_StreamInputCursorImage &image) override {
+        size_t size = static_cast<size_t>(image.width) * static_cast<size_t>(image.height) * 4;
+        PostEvent("cursorImage", "{\"id\":\"" + std::to_string(image.cursorId) + "\",\"width\":" +
+                                     std::to_string(image.width) + ",\"height\":" + std::to_string(image.height) +
+                                     ",\"hotX\":" + std::to_string(image.hotX) + ",\"hotY\":" +
+                                     std::to_string(image.hotY) + ",\"pixels\":\"" + HexEncode(image.image, size) +
+                                     "\"}");
+    }
+
+    void OnCursorShown(float x, float y) override {
+        PostEvent("cursorShown", "{\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + "}");
+    }
+
+    void OnCursorHidden() override { PostEvent("cursorHidden", "{}"); }
 
     void OnSessionFinalized() override {
         streaming_ = false;
@@ -700,6 +726,7 @@ void SendText(const std::string &text) { g_app->SendText(text); }
 void SetPadInput(bool enabled) { g_app->SetPadInput(enabled); }
 void PressGuide() { g_app->PressGuide(); }
 void MouseMove(int dx, int dy) { g_app->MouseMove(dx, dy); }
+void MousePosition(float x, float y) { g_app->MousePosition(x, y); }
 void MouseButton(int button, bool down) { g_app->MouseButton(button, down); }
 void MouseWheel(int deltaY) { g_app->MouseWheel(deltaY); }
 emscripten::val Stats() { return JsString(g_app->Stats()); }
@@ -779,6 +806,7 @@ EMSCRIPTEN_BINDINGS(tsl) {
     emscripten::function("setPadInput", &tsl::SetPadInput);
     emscripten::function("pressGuide", &tsl::PressGuide);
     emscripten::function("mouseMove", &tsl::MouseMove);
+    emscripten::function("mousePosition", &tsl::MousePosition);
     emscripten::function("mouseButton", &tsl::MouseButton);
     emscripten::function("mouseWheel", &tsl::MouseWheel);
     emscripten::function("stats", &tsl::Stats);

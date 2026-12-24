@@ -62,6 +62,7 @@
     var ONLINE_MS = 9000;
     var PAIR_TIMEOUT_MS = 120000;
     var CONNECT_TIMEOUT_MS = 30000;
+    var CURSOR_SETTLE_MS = 250;
     var PAIR_NO_ANSWER_MS = 8000;
     var LOG_LINES = 40;
     var BACK_HOLD_MS = 1000;
@@ -728,7 +729,7 @@
         var res = RESOLUTIONS[state.settings.resolution] || RESOLUTIONS[1];
         state.stream = {
             ip: host.ip, hostname: host.hostname, connected: false, ending: false,
-            backTimer: null, statsTimer: null, last: null,
+            backTimer: null, statsTimer: null, last: null, cursor: newCursor(),
             timeout: setTimeout(function () {
                 endStream('Timed out connecting to ' + host.hostname + '.');
             }, CONNECT_TIMEOUT_MS),
@@ -845,7 +846,7 @@
     function finishStream() {
         var s = state.stream;
         if (!s) return;
-        [s.timeout, s.backTimer, s.finishTimer, s.reconnectReset].forEach(clearTimeout);
+        [s.timeout, s.backTimer, s.finishTimer, s.reconnectReset, s.cursor.timer].forEach(clearTimeout);
         clearInterval(s.statsTimer);
         var after = s.after || {};
         state.stream = null;
@@ -855,6 +856,8 @@
         } catch (e) { /* not important */ }
         $('#stream-status').hidden = true;
         $('#stream-hint').hidden = true;
+        $('#stream-cursor').hidden = true;
+        $('#stream').classList.remove('has-cursor');
         $('#stream-stats').hidden = true;
         $('#stream-stats').textContent = '';
         $('#stream').hidden = true;
@@ -921,6 +924,7 @@
         var now = Date.now();
         checkStalled(s, st, now);
         if (!st || s.ending) return;
+        s.size = {width: st.width, height: st.height};
         var text = '';
         if (s.last) {
             var dt = (now - s.last.time) / 1000;
@@ -1084,6 +1088,124 @@
         if (mod) mod.setPadInput(true);
     }
 
+    // The computer's cursor. Steam leaves it out of the video and sends its image and position, for
+    // the client to draw. While the computer shows it, the mouse moves it here and the computer
+    // gets the position; while it's hidden, as when a game turns the camera, or when a computer
+    // never sends one, the computer gets the movement alone.
+
+    function newCursor() {
+        return {images: {}, id: null, shown: false, moved: false, x: 0.5, y: 0.5, host: null, movedAt: 0, timer: null};
+    }
+
+    // Where the picture is on the page: the video keeps its proportions inside the screen.
+    function pictureRect(s) {
+        var w = 1920, h = 1080;
+        var size = s.size && s.size.width > 0 && s.size.height > 0 ? s.size : {width: w, height: h};
+        var scale = Math.min(w / size.width, h / size.height);
+        return {left: (w - size.width * scale) / 2, top: (h - size.height * scale) / 2,
+            width: size.width * scale, height: size.height * scale};
+    }
+
+    // Hidden until the cursor first moves, so it isn't in the way of a controller.
+    function drawCursor(s) {
+        var c = s.cursor;
+        var image = c.images[c.id];
+        var visible = s.connected && c.shown && c.moved && !!image;
+        var canvas = $('#stream-cursor');
+        canvas.hidden = !visible;
+        $('#stream').classList.toggle('has-cursor', visible);
+        if (!visible) return;
+        if (c.drawn !== image) {
+            c.drawn = image;
+            canvas.width = image.data.width;
+            canvas.height = image.data.height;
+            canvas.getContext('2d').putImageData(image.data, 0, 0);
+        }
+        var r = pictureRect(s);
+        canvas.style.transform = 'translate(' + Math.round(r.left + c.x * r.width - image.hotX) + 'px, ' +
+            Math.round(r.top + c.y * r.height - image.hotY) + 'px)';
+    }
+
+    function moveMouse(s, dx, dy) {
+        var c = s.cursor;
+        if (!c.shown) {
+            c.moved = true;
+            mod.mouseMove(dx | 0, dy | 0);
+            return;
+        }
+        var r = pictureRect(s);
+        c.x = Math.min(1, Math.max(0, c.x + dx / r.width));
+        c.y = Math.min(1, Math.max(0, c.y + dy / r.height));
+        c.moved = true;
+        c.movedAt = Date.now();
+        mod.mousePosition(c.x, c.y);
+        drawCursor(s);
+    }
+
+    // The computer reports every move, this mouse's too, a round trip late. Following those would
+    // pull the cursor back, so its position only counts once this mouse has been still.
+    function followHostCursor(s) {
+        var c = s.cursor;
+        clearTimeout(c.timer);
+        var wait = c.movedAt + CURSOR_SETTLE_MS - Date.now();
+        if (wait > 0) {
+            c.timer = setTimeout(function () {
+                if (state.stream === s) followHostCursor(s);
+            }, wait);
+            return;
+        }
+        c.x = c.host.x;
+        c.y = c.host.y;
+        drawCursor(s);
+    }
+
+    // B, G, R, A for each pixel, in hex.
+    function cursorImageData(d) {
+        var data = $('#stream-cursor').getContext('2d').createImageData(d.width, d.height);
+        for (var i = 0; i < data.data.length; i++) {
+            // Blue and red trade places.
+            var from = i % 4 === 0 ? i + 2 : i % 4 === 2 ? i - 2 : i;
+            data.data[i] = parseInt(d.pixels.substr(from * 2, 2), 16);
+        }
+        return data;
+    }
+
+    function wireCursor() {
+        tsl.on('cursorChanged', function (d) {
+            var s = state.stream;
+            if (!s) return;
+            s.cursor.id = d.id;
+            drawCursor(s);
+        });
+        tsl.on('cursorImage', function (d) {
+            var s = state.stream;
+            if (!s) return;
+            s.cursor.images[d.id] = {data: cursorImageData(d), hotX: d.hotX, hotY: d.hotY};
+            drawCursor(s);
+        });
+        tsl.on('cursorShown', function (d) {
+            var s = state.stream;
+            if (!s) return;
+            var c = s.cursor;
+            var before = c.host;
+            c.host = {x: d.x, y: d.y};
+            if (before && (before.x !== d.x || before.y !== d.y)) c.moved = true;
+            if (!c.shown) {
+                // Back from hidden: the computer knows where it is.
+                c.shown = true;
+                c.movedAt = 0;
+            }
+            followHostCursor(s);
+        });
+        tsl.on('cursorHidden', function () {
+            var s = state.stream;
+            if (!s) return;
+            s.cursor.shown = false;
+            clearTimeout(s.cursor.timer);
+            drawCursor(s);
+        });
+    }
+
     function wireStreamInput() {
         var video = $('#tsl-video');
         video.addEventListener('click', function () {
@@ -1091,7 +1213,7 @@
         });
         document.addEventListener('mousemove', function (e) {
             if (!state.stream || !state.stream.connected || !mod) return;
-            if (e.movementX || e.movementY) mod.mouseMove(e.movementX | 0, e.movementY | 0);
+            if (e.movementX || e.movementY) moveMouse(state.stream, e.movementX, e.movementY);
         });
         document.addEventListener('mousedown', function (e) {
             if (state.stream && state.stream.connected && mod) mod.mouseButton(e.button, true);
@@ -1352,6 +1474,7 @@
             var s = state.stream;
             if (!s) return;
             s.connected = false;
+            drawCursor(s);
             if (!s.ending) connectionLost(s, !!(d && d.timedOut), 'Connection lost, reconnecting…');
         });
         tsl.on('videoFailed', function (d) {
@@ -1506,6 +1629,7 @@
         registerRemoteKeys();
         wireEvents();
         wireStreamInput();
+        wireCursor();
         document.addEventListener('keydown', function (e) {
             setInputMode('remote');
             onKey(e, true);

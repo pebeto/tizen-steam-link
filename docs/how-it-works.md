@@ -31,6 +31,10 @@ feeds the picture and sound to the TV's hardware decoder. The TV side follows th
    IDs. Samsung TVs report only the controller's name, so there the app matches well-known
    names, and Sony's Bluetooth name "Wireless Controller" counts as a DualSense. Keyboard and
    mouse events go through too.
+8. Steam leaves the mouse cursor out of the video and sends its image and position instead, and
+   the app draws it over the picture. While the computer shows the cursor, the TV's mouse moves
+   it on the TV at once and the app sends Steam its position. While a game hides it, to turn the
+   camera for example, the app sends only the movement.
 
 ## Getting through Wi-Fi
 

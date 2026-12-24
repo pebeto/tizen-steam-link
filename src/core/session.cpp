@@ -3,6 +3,11 @@
 #include "core/log.h"
 
 namespace tsl {
+namespace {
+
+constexpr int32_t kMaxCursorSize = 512;
+
+}  // namespace
 
 Session::Session(const Identity &identity, const HostKey &key, const IHS_SessionInfo &info,
                  const SessionOptions &options, MediaSink *media, Listener *listener)
@@ -37,8 +42,8 @@ Session::Session(const Identity &identity, const HostKey &key, const IHS_Session
     };
     static const IHS_StreamInputCallbacks inputCallbacks = {
             .setCursor = CbSetCursor,
-            .deleteCursor = nullptr,
-            .cursorImage = nullptr,
+            .deleteCursor = CbDeleteCursor,
+            .cursorImage = CbCursorImage,
             .showCursor = CbShowCursor,
             .hideCursor = CbHideCursor,
             .setCapsLock = nullptr,
@@ -257,10 +262,29 @@ void Session::CbAudioStop(IHS_Session *, void *context) {
     static_cast<Session *>(context)->media_->AudioStop();
 }
 
-bool Session::CbSetCursor(IHS_Session *, uint64_t, void *) {
-    // Same answer as ihslib's sample client: every cursor counts as known, so the host
-    // doesn't send cursor images. Nothing here draws a local cursor.
-    return true;
+bool Session::CbSetCursor(IHS_Session *, uint64_t cursorId, void *context) {
+    auto *self = static_cast<Session *>(context);
+    // A known cursor: ihslib doesn't ask for its image.
+    if (!self->listener_->DrawsCursor()) return true;
+    self->listener_->OnCursorChanged(cursorId);
+    return self->cursors_.count(cursorId) != 0;
+}
+
+bool Session::CbDeleteCursor(IHS_Session *, uint64_t cursorId, void *context) {
+    return static_cast<Session *>(context)->cursors_.erase(cursorId) != 0;
+}
+
+void Session::CbCursorImage(IHS_Session *, const IHS_StreamInputCursorImage *image, void *context) {
+    auto *self = static_cast<Session *>(context);
+    // 32 bits a pixel, without padding.
+    if (image->width <= 0 || image->height <= 0 || image->width > kMaxCursorSize || image->height > kMaxCursorSize ||
+        image->imageLen < static_cast<size_t>(image->width) * static_cast<size_t>(image->height) * 4) {
+        Log(IHS_LogLevelWarn, "Session", "Ignoring a %dx%d cursor image of %zu bytes", image->width, image->height,
+            image->imageLen);
+        return;
+    }
+    self->cursors_.insert(image->cursorId);
+    self->listener_->OnCursorImage(*image);
 }
 
 void Session::CbShowCursor(IHS_Session *, float x, float y, void *context) {

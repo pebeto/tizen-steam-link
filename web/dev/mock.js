@@ -24,6 +24,19 @@
             gamesRunning: h.gamesRunning}, 50);
     }
 
+    // A white arrow with a black edge, in the module's format.
+    function arrow(id) {
+        var size = 32, pixels = '';
+        for (var y = 0; y < size; y++) {
+            for (var x = 0; x < size; x++) {
+                var inside = x <= y && x + y < size;
+                var edge = inside && (x === 0 || x >= y - 1 || x + y >= size - 2);
+                pixels += edge ? '000000ff' : inside ? 'ffffffff' : '00000000';
+            }
+        }
+        return {id: id, width: size, height: size, hotX: 0, hotY: 0, pixels: pixels};
+    }
+
     var calls = window.tslMockCalls = [];
 
     function record(name, args) {
@@ -78,6 +91,9 @@
             emit('streamProgress', {ip: ip}, 300);
             emit('streamStarting', {}, 700);
             emit('streamConnected', {}, 1100);
+            emit('cursorChanged', {id: '1'}, 1150);
+            emit('cursorImage', arrow('1'), 1200);
+            emit('cursorShown', {x: 0.5, y: 0.5}, 1200);
             streaming = setInterval(function () {
                 // window.tslMockFrozen = true stands in for a stuck stream (no frames, no audio).
                 if (window.tslMockFrozen) return;
@@ -118,7 +134,14 @@
             record('wake', arguments);
             return true;
         },
-        mouseMove: function () {},
+        mouseMove: function () {
+            record('mouseMove', arguments);
+        },
+        mousePosition: function (x, y) {
+            record('mousePosition', arguments);
+            // Steam reports the new position back.
+            emit('cursorShown', {x: x, y: y}, 30);
+        },
         mouseButton: function () {
             record('mouseButton', arguments);
         },

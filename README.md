@@ -62,8 +62,9 @@ which is made for a controller and a TV.
 | Show the app's log | Blue (D) | |
 
 During a stream every other button goes to the game. Keyboards and mice plugged into the TV
-work as they would on the computer; click the picture to capture the mouse. A controller
-buzzes briefly when the TV first sees it.
+work as they would on the computer; click the picture to capture the mouse. The computer's mouse
+cursor shows once it moves, and hides when the game hides it. A controller buzzes briefly when
+the TV first sees it.
 
 The app tells Steam when a controller is a PlayStation, Xbox or Switch Pro controller, so Big
 Picture and games show its button prompts. Other controllers reach Steam as generic gamepads.
