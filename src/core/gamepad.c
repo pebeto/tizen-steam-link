@@ -159,6 +159,12 @@ static bool ParseHex4(const char *s, uint16_t *out) {
     return true;
 }
 
+/* Some Tizen browsers prefix the browser's labelled IDs with 0x. */
+static bool ParseLabelledHex4(const char *s, uint16_t *out) {
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+    return strlen(s) >= 4 && ParseHex4(s, out);
+}
+
 bool TSL_GamepadParseIds(const char *id, uint16_t *vendorId, uint16_t *productId) {
     *vendorId = 0;
     *productId = 0;
@@ -166,8 +172,8 @@ bool TSL_GamepadParseIds(const char *id, uint16_t *vendorId, uint16_t *productId
     const char *vendor = strstr(id, "Vendor: ");
     const char *product = strstr(id, "Product: ");
     uint16_t v, p;
-    if (vendor != NULL && product != NULL && strlen(vendor) >= 12 && strlen(product) >= 13 &&
-        ParseHex4(vendor + 8, &v) && ParseHex4(product + 9, &p)) {
+    if (vendor != NULL && product != NULL &&
+        ParseLabelledHex4(vendor + 8, &v) && ParseLabelledHex4(product + 9, &p)) {
         *vendorId = v;
         *productId = p;
         return true;
