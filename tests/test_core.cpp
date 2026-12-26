@@ -152,6 +152,18 @@ void TestGamepadIds() {
     CHECK(TSL_GamepadParseIds("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)", &v, &p));
     CHECK_EQ(v, 0x045e);
     CHECK_EQ(p, 0x02fd);
+    // Some Samsung/Tizen browsers include 0x prefixes in the standard mapping ID.
+    CHECK(TSL_GamepadParseIds("Wireless Controller (STANDARD GAMEPAD Vendor: 0x054c Product: 0x09cc)", &v, &p));
+    CHECK_EQ(v, 0x054c);
+    CHECK_EQ(p, 0x09cc);
+    CHECK_EQ(TSL_GamepadControllerType(v, p), 34);  // PS4
+    CHECK(TSL_GamepadParseIds("Wireless Controller (STANDARD GAMEPAD Vendor: 0X054C Product: 05c4)", &v, &p));
+    CHECK_EQ(v, 0x054c);
+    CHECK_EQ(p, 0x05c4);
+    CHECK_EQ(TSL_GamepadControllerType(v, p), 34);
+    CHECK(!TSL_GamepadParseIds("Pad (Vendor: 0x054c Product: 0x09)", &v, &p));
+    CHECK_EQ(v, 0);
+    CHECK_EQ(p, 0);
     CHECK(TSL_GamepadParseIds("054c-0ce6-DualSense Wireless Controller", &v, &p));
     CHECK_EQ(v, 0x054c);
     CHECK_EQ(p, 0x0ce6);

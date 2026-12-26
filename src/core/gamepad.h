@@ -77,7 +77,8 @@ void TSL_GamepadStateFromStandard(const double *axes, size_t numAxes, const doub
                                   size_t numButtons, TSL_GamepadState *out);
 
 /* Vendor and product id from a browser Gamepad.id string. Chromium writes
- * "Name (STANDARD GAMEPAD Vendor: 045e Product: 02fd)", Firefox "045e-02fd-Name".
+ * "Name (STANDARD GAMEPAD Vendor: 045e Product: 02fd)" (optionally with 0x prefixes,
+ * as on some Samsung TVs), Firefox "045e-02fd-Name".
  * Returns false (and leaves the outputs at 0) when neither form matches. */
 bool TSL_GamepadParseIds(const char *id, uint16_t *vendorId, uint16_t *productId);
 
